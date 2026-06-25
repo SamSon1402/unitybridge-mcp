@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UnityBridge · normalisation + MCP layer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#000003;--surface:#08080b;--surface-2:#101015;--surface-3:#17171d;
+    --border:rgba(255,255,255,.08);--border-2:rgba(255,255,255,.14);
+    --text:#fafafa;--text-2:#8b8b93;--text-3:#56565e;
+    --pos:#46c08a;--neg:#e0594f;--warn:#d8a64a;--accent:#9aa6ff;--glow:rgba(80,90,180,.12);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;-webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(ellipse at 88% -10%,var(--glow) 0%,transparent 55%),radial-gradient(ellipse at -10% 110%,rgba(50,55,110,.09) 0%,transparent 50%);
+    background-attachment:fixed}
+  ::selection{background:rgba(255,255,255,.16)}
+  ::-webkit-scrollbar{width:7px;height:7px}::-webkit-scrollbar-thumb{background:#222228;border-radius:4px}::-webkit-scrollbar-track{background:transparent}
+  .wrap{max-width:1320px;margin:0 auto;padding:0 28px}
+
+  header{border-bottom:1px solid var(--border);position:sticky;top:0;z-index:50;background:rgba(0,0,3,.72);backdrop-filter:blur(18px)}
+  .nav{display:flex;align-items:center;justify-content:space-between;height:62px}
+  .brand{display:flex;align-items:center;gap:11px}
+  .mark{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border-2);border-radius:8px}
+  .mark svg{width:16px;height:16px}
+  .brand b{font-weight:800;letter-spacing:-.02em;font-size:15px}
+  .brand span{display:block;font-size:10px;color:var(--text-3);letter-spacing:.16em;text-transform:uppercase;margin-top:1px}
+  .pills{display:flex;gap:7px}
+  .pill{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--text-2);border:1px solid var(--border);border-radius:20px;padding:5px 11px;white-space:nowrap}
+  .pill.live{color:var(--pos);border-color:rgba(70,192,138,.32)}
+  .pill.live::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--pos);margin-right:6px;vertical-align:middle;animation:blink 1.8s ease-in-out infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+  .hero{padding:64px 0 30px;max-width:880px}
+  .eyebrow{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--text-3);margin-bottom:20px}
+  h1{font-size:clamp(34px,5vw,58px);font-weight:800;letter-spacing:-.045em;line-height:1.02}
+  h1 em{font-style:normal;color:var(--text-2)}
+  .lede{margin-top:20px;font-size:17px;line-height:1.6;color:var(--text-2);max-width:640px}
+  .statline{margin-top:26px;display:flex;gap:28px;flex-wrap:wrap}
+  .statline div{font-size:13px;color:var(--text-2)}
+  .statline b{display:block;font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:600;color:var(--text);letter-spacing:-.01em}
+
+  .pipe{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;padding-bottom:30px}
+  @media (max-width:1080px){.pipe{grid-template-columns:1fr}}
+
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;display:flex;flex-direction:column;overflow:hidden}
+  .card-h{padding:14px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)}
+  .card-h h3{font-size:12.5px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+  .card-h .n{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-3);width:18px;height:18px;border:1px solid var(--border);border-radius:5px;display:flex;align-items:center;justify-content:center}
+  .card-h .tag{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-3)}
+
+  /* ingest stream */
+  .stream{height:420px;overflow:hidden;padding:14px;display:flex;flex-direction:column;gap:7px;position:relative}
+  .stream::after{content:"";position:absolute;bottom:0;left:0;right:0;height:50px;background:linear-gradient(transparent,var(--surface));pointer-events:none}
+  .msg{border:1px solid var(--border);border-radius:9px;padding:9px 11px;font-family:'JetBrains Mono',monospace;font-size:10.5px;line-height:1.5;animation:slidein .4s ease;flex:none}
+  @keyframes slidein{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+  .msg-src{font-size:9px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:5px;display:flex;justify-content:space-between}
+  .msg.fix{border-left:2px solid #9aa6ff}.msg.fix .msg-src span:first-child{color:#9aa6ff}
+  .msg.json{border-left:2px solid var(--warn)}.msg.json .msg-src span:first-child{color:var(--warn)}
+  .msg.csv{border-left:2px solid var(--pos)}.msg.csv .msg-src span:first-child{color:var(--pos)}
+  .msg-body{color:var(--text-2);word-break:break-all}
+  .msg-body .tag{color:var(--text-3)}
+  .msg-src span:last-child{color:var(--text-3)}
+
+  /* normalised */
+  .norm{height:420px;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:9px}
+  .rec{border:1px solid var(--border);border-radius:9px;padding:11px;animation:slidein .4s ease;background:var(--surface-2)}
+  .rec-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .rec-id{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600}
+  .rec-st{font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 7px;border-radius:5px}
+  .rec-st.filled{background:rgba(70,192,138,.14);color:var(--pos)}
+  .rec-st.rejected{background:rgba(224,89,79,.14);color:var(--neg)}
+  .rec-st.partial{background:rgba(216,166,74,.14);color:var(--warn)}
+  .rec-st.new{background:rgba(154,166,255,.14);color:var(--accent)}
+  .rec-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+  .rec-grid div{font-family:'JetBrains Mono',monospace;font-size:10px;display:flex;justify-content:space-between}
+  .rec-grid .k{color:var(--text-3)}
+  .rec-grid .v{color:var(--text)}
+
+  /* mcp console */
+  .mcp{height:420px;display:flex;flex-direction:column}
+  .mcp-suggest{padding:14px 14px 0;display:flex;flex-direction:column;gap:7px}
+  .q{text-align:left;border:1px solid var(--border);background:var(--surface-2);border-radius:9px;padding:9px 11px;font-size:11.5px;color:var(--text-2);cursor:pointer;transition:all .16s;font-family:'Inter',sans-serif}
+  .q:hover{border-color:var(--border-2);color:var(--text)}
+  .q::before{content:"›";color:var(--accent);margin-right:8px;font-family:'JetBrains Mono',monospace}
+  .mcp-out{flex:1;overflow-y:auto;padding:14px;font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.6}
+  .mcp-empty{color:var(--text-3);text-align:center;padding:40px 16px;font-family:'Inter',sans-serif;font-size:12px}
+  .tool-call{color:var(--text-2);margin-bottom:6px;animation:slidein .3s ease}
+  .tool-call .fn{color:var(--accent)}
+  .tool-res{background:var(--surface-2);border-radius:8px;padding:11px;margin-bottom:10px;animation:slidein .3s ease}
+  .res-tbl{width:100%;border-collapse:collapse;margin-top:4px}
+  .res-tbl td{padding:4px 8px;font-size:10.5px;border-bottom:1px solid rgba(255,255,255,.05)}
+  .res-tbl td:last-child{text-align:right;color:var(--text)}
+  .res-tbl td:first-child{color:var(--text-2)}
+  .res-big{font-size:22px;font-weight:600;color:var(--text);margin:4px 0;letter-spacing:-.02em}
+  .res-note{font-family:'Inter',sans-serif;font-size:11px;color:var(--text-2);line-height:1.5;margin-top:8px}
+
+  .schema{padding-bottom:80px}
+  .schema .card-b{padding:18px;display:flex;flex-wrap:wrap;gap:8px}
+  .field{font-family:'JetBrains Mono',monospace;font-size:11px;padding:6px 11px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-2)}
+  .field b{color:var(--text);font-weight:600}
+  .field .ty{color:var(--accent);font-size:10px;margin-left:5px}
+
+  footer{border-top:1px solid var(--border);padding:24px 0;color:var(--text-3);font-size:11.5px;font-family:'JetBrains Mono',monospace}
+  footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+  :focus-visible{outline:2px solid #6b8aff;outline-offset:2px;border-radius:6px}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap nav">
+    <div class="brand">
+      <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fafafa" stroke-width="2"><path d="M3 7h7l2 3h9M3 7v10h18V10M3 12h7"/></svg></div>
+      <div><b>UnityBridge</b><span>Normalisation + MCP</span></div>
+    </div>
+    <div class="pills">
+      <span class="pill live">ingesting</span>
+      <span class="pill">FastMCP</span>
+      <span class="pill">Dockerised</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="eyebrow">Demo · data engineering for the DS team</div>
+    <h1>One normalised schema. <em>Any agent can query it.</em></h1>
+    <p class="lede">Heterogeneous trade and market data — FIX, venue JSON, broker CSV — lands in different shapes. UnityBridge maps it all to a single normalised record and exposes it over MCP, so an LLM or agent can ask questions in plain English without touching the raw plumbing.</p>
+    <div class="statline">
+      <div><b id="rate">0</b>msgs / sec</div>
+      <div><b>3</b>source formats</div>
+      <div><b id="succ">99.6%</b>normalised</div>
+      <div><b id="total">0</b>records today</div>
+    </div>
+  </section>
+
+  <section class="pipe">
+    <div class="card">
+      <div class="card-h"><h3><span class="n">1</span>Raw ingest</h3><span class="tag">heterogeneous</span></div>
+      <div class="stream" id="ingest"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3><span class="n">2</span>Normalised records</h3><span class="tag">unified schema</span></div>
+      <div class="norm" id="norm"></div>
+    </div>
+
+    <div class="card mcp">
+      <div class="card-h"><h3><span class="n">3</span>MCP query console</h3><span class="tag">natural language</span></div>
+      <div class="mcp-suggest" id="suggest"></div>
+      <div class="mcp-out" id="mcpOut">
+        <div class="mcp-empty">Pick a question — the agent resolves it to an MCP tool call over the normalised data.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="schema">
+    <div class="card">
+      <div class="card-h"><h3>Normalised schema · <span style="color:var(--text-3);font-family:'JetBrains Mono';font-weight:400">order_v1</span></h3><span class="tag">exposed as MCP resource</span></div>
+      <div class="card-b" id="schema"></div>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <span>UnityBridge-MCP · concept demo by Sameer M</span>
+  <span>data engineering + MCP · Unity-compatible · for Quod Financial Data Science</span>
+</div></footer>
+
+<script>
+const VENUES=['XLON','CBOE-BXE','TRQX','AQXE','CBOE-CXE'];
+const SYMS=['TTE.PA','MC.PA','BNP.PA','OR.PA','SAN.PA','AIR.PA'];
+const SIDES=['BUY','SELL'];
+const STATES=[['filled','FILL'],['rejected','REJECT'],['partial','PARTIAL'],['new','NEW']];
+let seq=4821, total=14732, normRecs=[];
+
+function rnd(a){return a[Math.floor(Math.random()*a.length)]}
+function ts(){const d=new Date();return d.toTimeString().slice(0,8)}
+function price(){return (40+Math.random()*180).toFixed(2)}
+function qty(){return (Math.floor(Math.random()*40)+1)*100}
+
+function makeRaw(){
+  const fmt=Math.random();
+  const sym=rnd(SYMS),ven=rnd(VENUES),side=rnd(SIDES),px=price(),q=qty();
+  const oid='ORD'+(seq++);
+  if(fmt<0.45){ // FIX
+    const tagSide=side==='BUY'?'1':'2';
+    return {cls:'fix',src:'FIX 4.4',ven,
+      body:`<span class="tag">8=</span>FIX.4.4<span class="tag">|35=</span>8<span class="tag">|11=</span>${oid}<span class="tag">|55=</span>${sym}<span class="tag">|54=</span>${tagSide}<span class="tag">|38=</span>${q}<span class="tag">|44=</span>${px}<span class="tag">|30=</span>${ven}`,
+      rec:{oid,sym,ven,side,q,px}};
+  }else if(fmt<0.78){ // JSON
+    return {cls:'json',src:'Venue JSON',ven,
+      body:`{ "ordId":"${oid}", "instr":"${sym}", "mkt":"${ven}", "dir":"${side.toLowerCase()}", "size":${q}, "lmt":${px} }`,
+      rec:{oid,sym,ven,side,q,px}};
+  }else{ // CSV
+    return {cls:'csv',src:'Broker CSV',ven,
+      body:`${oid},${sym},${ven},${side[0]},${q},${px},EUR`,
+      rec:{oid,sym,ven,side,q,px}};
+  }
+}
+
+function pushIngest(raw){
+  const c=document.getElementById('ingest');
+  const el=document.createElement('div');
+  el.className='msg '+raw.cls;
+  el.innerHTML=`<div class="msg-src"><span>${raw.src}</span><span>${ts()}</span></div><div class="msg-body">${raw.body}</div>`;
+  c.insertBefore(el,c.firstChild);
+  while(c.children.length>7)c.lastChild.remove();
+}
+function pushNorm(raw){
+  const st=rnd(STATES);
+  const r={...raw.rec,status:st[0],stLabel:st[1],ts:ts()};
+  normRecs.unshift(r);if(normRecs.length>200)normRecs.pop();
+  const c=document.getElementById('norm');
+  const el=document.createElement('div');
+  el.className='rec';
+  el.innerHTML=`
+    <div class="rec-top"><span class="rec-id">${r.oid}</span><span class="rec-st ${r.status}">${r.stLabel}</span></div>
+    <div class="rec-grid">
+      <div><span class="k">symbol</span><span class="v">${r.sym}</span></div>
+      <div><span class="k">venue</span><span class="v">${r.ven}</span></div>
+      <div><span class="k">side</span><span class="v">${r.side}</span></div>
+      <div><span class="k">qty</span><span class="v">${r.q}</span></div>
+      <div><span class="k">price</span><span class="v">${r.px}</span></div>
+      <div><span class="k">ccy</span><span class="v">EUR</span></div>
+    </div>`;
+  c.insertBefore(el,c.firstChild);
+  while(c.children.length>6)c.lastChild.remove();
+  total++;document.getElementById('total').textContent=total.toLocaleString();
+}
+
+let burst=0;
+function tick(){
+  const n=1+Math.floor(Math.random()*2);
+  for(let i=0;i<n;i++){const raw=makeRaw();pushIngest(raw);setTimeout(()=>pushNorm(raw),260);}
+  burst+=n;
+}
+setInterval(tick,900);
+setInterval(()=>{document.getElementById('rate').textContent=(burst+Math.floor(Math.random()*3));burst=0;},1000);
+
+// schema
+const SCHEMA=[['order_id','string'],['symbol','string'],['venue','enum'],['side','enum'],['quantity','int'],['price','decimal'],['currency','string'],['status','enum'],['latency_ms','float'],['event_ts','timestamp']];
+document.getElementById('schema').innerHTML=SCHEMA.map(f=>`<div class="field"><b>${f[0]}</b><span class="ty">${f[1]}</span></div>`).join('');
+
+// MCP queries
+const QUERIES=[
+  {q:'How many orders were rejected on TRQX in the last hour?',
+   fn:'query_orders',args:`status="rejected", venue="TRQX", window="1h"`,
+   render:()=>{const v=Math.floor(38+Math.random()*20);
+     return `<div class="res-big">${v} orders</div>
+     <table class="res-tbl">
+       <tr><td>reject rate</td><td>${(1.4+Math.random()*0.6).toFixed(2)}%</td></tr>
+       <tr><td>top reason</td><td>STALE_QUOTE</td></tr>
+       <tr><td>notional</td><td>€${(v*0.012).toFixed(2)}M</td></tr>
+     </table>
+     <div class="res-note">Reject rate on Turquoise is running above the venue median — worth flagging to the routing review.</div>`;}},
+  {q:'Average fill latency by venue today',
+   fn:'aggregate_latency',args:`group_by="venue", metric="p50_ms"`,
+   render:()=>{
+     return `<table class="res-tbl">
+       <tr><td>XLON</td><td>0.9 ms</td></tr>
+       <tr><td>CBOE-BXE</td><td>1.1 ms</td></tr>
+       <tr><td>CBOE-CXE</td><td>1.0 ms</td></tr>
+       <tr><td>TRQX</td><td>1.4 ms</td></tr>
+       <tr><td>AQXE</td><td>1.2 ms</td></tr>
+     </table><div class="res-note">Latency normalised across all three source formats — TRQX is the slowest of the lit venues.</div>`;}},
+  {q:'Show buy-side flow in MC.PA across all venues',
+   fn:'query_orders',args:`symbol="MC.PA", side="BUY", group_by="venue"`,
+   render:()=>{
+     return `<table class="res-tbl">
+       <tr><td>XLON</td><td>${qty()} sh</td></tr>
+       <tr><td>CBOE-BXE</td><td>${qty()} sh</td></tr>
+       <tr><td>TRQX</td><td>${qty()} sh</td></tr>
+     </table><div class="res-note">Aggregated from FIX, JSON and CSV inputs into a single view — no per-source glue code.</div>`;}},
+];
+
+document.getElementById('suggest').innerHTML=QUERIES.map((qq,i)=>`<button class="q" onclick="runQuery(${i})">${qq.q}</button>`).join('');
+
+function runQuery(i){
+  const qq=QUERIES[i];
+  const out=document.getElementById('mcpOut');
+  out.innerHTML='';
+  const tc=document.createElement('div');tc.className='tool-call';
+  tc.innerHTML=`→ <span class="fn">${qq.fn}</span>(${qq.args})`;
+  out.appendChild(tc);
+  setTimeout(()=>{
+    const wait=document.createElement('div');wait.className='tool-call';wait.style.color='var(--text-3)';
+    wait.innerHTML='&nbsp;&nbsp;querying normalised store…';out.appendChild(wait);
+  },120);
+  setTimeout(()=>{
+    out.querySelectorAll('.tool-call')[1]?.remove();
+    const res=document.createElement('div');res.className='tool-res';
+    res.innerHTML=qq.render();out.appendChild(res);
+  },720);
+}
+</script>
+</body>
+</html>

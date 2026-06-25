@@ -1,0 +1,27 @@
+[tool.poetry]
+name = "unitybridge-mcp"
+version = "0.1.0"
+description = "Normalise heterogeneous trade data (FIX/JSON/CSV) and expose it over MCP."
+authors = ["Sameer M"]
+readme = "README.md"
+packages = [{ include = "unitybridge", from = "src" }]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+pydantic = "^2.7"
+numpy = "^1.26"
+fastmcp = "^2.3"
+python-dotenv = "^1.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.2"
+ruff = "^0.5"
+mypy = "^1.10"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
